@@ -22,7 +22,7 @@ env:
 redis:
   image:
     repository: redis
-    tag: "8.10.3-alpine"
+    tag: "8.12.1-alpine"
   resources:
     requests:
       memory: 64Mi
