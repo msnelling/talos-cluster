@@ -1,7 +1,7 @@
 image:
   repository: ghcr.io/silo-server/silo-server
   # Pre-release with no versioned tags, so track `latest` by digest; Renovate updates the digest.
-  tag: "latest@sha256:48b85e1980ce2355bfab23acdd6c6553a79bfe455dc375c5942c15c008ddf5cf"
+  tag: "latest@sha256:0ed75040a363e9cfc538259f076a4ffdf451fc41facac3cc1a8831c37b33389f"
   pullPolicy: IfNotPresent
 
 existingSecret: silo-secrets
