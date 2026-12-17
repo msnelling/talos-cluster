@@ -5,6 +5,7 @@ metadata:
   namespace: traefik
   annotations:
     cert-manager.io/cluster-issuer: letsencrypt
+    cert-manager.io/private-key-algorithm: ECDSA
 spec:
   gatewayClassName: traefik
   listeners:

@@ -5,6 +5,8 @@ metadata:
   namespace: {{ .Release.Namespace }}
 spec:
   secretName: cnpg-server-tls
+  privateKey:
+    algorithm: ECDSA
   dnsNames:
     - {{ .Values.hostname }}
   issuerRef:
