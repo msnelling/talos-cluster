@@ -108,7 +108,7 @@ tasks:
     deps: [":_require-nodes"]
     vars:
       SCHEMATIC_ID:
-        sh: curl -sX POST --data-binary @factory.yaml https://factory.talos.dev/schematics | jq -r '.id'
+        sh: ./scripts/schematic-id.sh
     cmds:
       # Pre-flight: refuse to start while a Longhorn volume is degraded or
       # faulted in a way this run would make worse. Rebuild I/O during a drain
