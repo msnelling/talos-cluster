@@ -1,0 +1,15 @@
+# Hardening that `talosctl gen config` enables by default, switched off until it
+# has been tested with Longhorn.
+
+# workloadIsolation runs the kubelet and all pods in their own PID and mount
+# namespace, which changes how Longhorn reaches the host's iscsid.
+apiVersion: v1alpha1
+kind: SecurityProfileConfig
+$patch: delete
+---
+# mount.secure mounts /var, which holds Longhorn's engine binaries and replicas,
+# with nosuid and nodev.
+apiVersion: v1alpha1
+kind: VolumeConfig
+name: EPHEMERAL
+$patch: delete

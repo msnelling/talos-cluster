@@ -1,0 +1,6 @@
+# Control planes are generated with a NoSchedule taint. Removing it lets them run
+# workloads.
+apiVersion: v1alpha1
+kind: KubeNodeConfig
+taints:
+  $patch: delete

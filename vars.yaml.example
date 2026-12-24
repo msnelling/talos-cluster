@@ -1,6 +1,6 @@
 cluster_name: lenovo
-talos_version: v1.12.3
-kubernetes_version: v1.35.0
+talos_version: v1.15.0
+kubernetes_version: v1.36.5
 control_plane_port: 6443
 control_plane_vip: ""          # Required if >1 control plane node
 
