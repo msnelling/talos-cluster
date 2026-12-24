@@ -212,21 +212,13 @@ tasks:
         msg: "Usage: task day2:join-node -- <node-name>"
       - sh: yq -e '.nodes[] | select(.name == "{{.CLI_ARGS}}")' vars.yaml
         msg: "Node '{{.CLI_ARGS}}' not found in vars.yaml"
-      - sh: '[ -f generated/secrets.yaml ]'
-        msg: "generated/secrets.yaml not found. Run 'task setup' first on the initial node."
     vars:
       JOIN_NODE: "{{.CLI_ARGS}}"
       JOIN_NODE_IP:
         sh: yq '.nodes[] | select(.name == "{{.CLI_ARGS}}") | .ip' vars.yaml
     cmds:
       - echo "Generating config for {{.JOIN_NODE}} using existing cluster secrets..."
-      - talosctl gen config
-          --with-secrets generated/secrets.yaml
-          --talos-version {{.TALOS_CONFIG_CONTRACT}}
-          --output generated/
-          --force
-          {{.CLUSTER_NAME}}
-          https://{{.CONTROL_PLANE_ENDPOINT}}:{{.CONTROL_PLANE_PORT}}
+      - task: :setup:_generate-config
       - task: :setup:_generate-shared-patches
       - task: :setup:_patch-node
         vars:
