@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Talos Linux Kubernetes cluster with full GitOps management via ArgoCD. Supports single-node and multi-node topologies. All cluster components are deployed as **wrapper Helm charts** and managed declaratively through git.
 
-**Stack:** Talos v1.12.3, Kubernetes v1.35.0, Cilium CNI, Traefik (Gateway API), cert-manager, Longhorn, ArgoCD, Cloudflare Tunnel
+**Stack:** Talos v1.15.0, Kubernetes v1.36.5, Cilium CNI, Traefik (Gateway API), cert-manager, Longhorn, ArgoCD, Cloudflare Tunnel
 
 ## Commands
 
@@ -231,7 +231,7 @@ New design specs and implementation plans go in `docs/plans/` too, and stay ther
 
 **Gateway API CRDs come from the `gateway-api` app, not the Traefik chart**, which ships only Traefik's own CRDs. The app wraps `wiremind/gateway-api-crds`, a community chart whose version is the Gateway API bundle version and which always renders the experimental channel. The channel is load-bearing: Traefik 3.7 watches `TCPRoute` (Gitea SSH) as `v1alpha2`, which the standard-channel v1.6 CRDs do not serve, and with `experimentalChannel: true` a version it cannot watch stops the whole Gateway provider from starting — every HTTPRoute goes down, not just the TCPRoute, and nothing is logged. Renovate therefore never automerges this chart (`renovate.json`). Before merging a bump, check the Gateway API version the deployed Traefik supports (the Kubernetes Gateway section of Traefik's migration notes) and that the new bundle still serves what Traefik watches: `helm template cluster/apps/gateway-api | yq 'select(.metadata.name == "tcproutes.gateway.networking.k8s.io") | .spec.versions[] | select(.served) | .name'`. The bundle's `safe-upgrades` ValidatingAdmissionPolicy rejects bundles older than v1.5 and experimental CRDs applied over standard ones. Deleting the `gateway-api` Application cascades to the CRDs and with them every Gateway and route in the cluster; remove its finalizer first. See `docs/plans/2026-09-30-gateway-api-crds-design.md`.
 
-**`task reconfigure` re-pins the Kubernetes images from `vars.yaml`.** The base config under `generated/` carries the version it was generated with, and `day2:upgrade-k8s` never rewrites it, so without the re-pin a reconfigure months later would roll every node back to the old kubelet and control plane. Keep `kubernetes_version` in `vars.yaml` in step with the live cluster (`kubectl get nodes`) and check `talosctl apply-config --dry-run` shows only the change you intended.
+**`task reconfigure` regenerates the base config from `generated/secrets.yaml` and `vars.yaml` on every run**, so both must match the live cluster. Keep `kubernetes_version` in `vars.yaml` in step with `kubectl get nodes`, or a reconfigure rolls the kubelet and control plane back. After `talosctl rotate-ca`, copy the new CA into `generated/secrets.yaml`, or the next reconfigure restores the old one and locks out the new `talosconfig`. Check first that `talosctl apply-config --dry-run` shows only the change you intended; its diff contains cluster keys, so don't paste it anywhere.
 
 **Nodes must not inherit the DHCP search domain** (`patches/dns.yaml`, a `ResolverConfig` document with `searchDomains.domains: [cluster.local]`). Pods copy the node's search list with `ndots:5`, so a leaked `xmple.io` suffix makes every external lookup query `<name>.xmple.io` first — several extra upstream queries per resolution, enough to trip a LAN resolver's rate limit, and musl images treat that empty NOERROR as a final "no usable address". The override must be non-empty: Talos drops `domains: []` on write (siderolabs/talos#14263) and the old `machine.network.disableSearchDomain` only covers the hostname-derived suffix. `cluster.local` is already in every pod's list and kubelet de-duplicates it. Applied with `task reconfigure` (no reboot); pods created before the change keep the old search list until restarted.
 
@@ -246,6 +246,10 @@ New design specs and implementation plans go in `docs/plans/` too, and stay ther
 **API server defaults on Gateway API resources** (group, kind, weight, path match) must be explicitly specified in templates, otherwise ArgoCD sees permanent drift.
 
 **Longhorn on Talos requires kubelet extra mount** for `/var/lib/longhorn` — the patch in `patches/longhorn.yaml` must be applied and the node rebooted before Longhorn install.
+
+**The kubelet stays in the `v1alpha1` config document** (`patches/kubelet.yaml`) while everything else uses the v1.15 documents. `KubeletConfig` has no `extraMounts`, and Talos rejects a config that sets both. Besides Longhorn, the CNPG and Gitea runner `local` PVs need the `/var/openebs/local` mount (`patches/local-path-provisioner.yaml`).
+
+**Two Talos hardening defaults are switched off in `patches/defaults.yaml`** until they have been tested with Longhorn: `workloadIsolation`, which moves the kubelet and pods into their own PID and mount namespace, and `mount.secure` on `EPHEMERAL`, which mounts `/var` with `nosuid,nodev`.
 
 **After reinstalling Longhorn**, existing PVCs may need manual reattachment if the volume data still exists on disk.
 
