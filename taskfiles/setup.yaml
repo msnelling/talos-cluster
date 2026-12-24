@@ -6,7 +6,7 @@ tasks:
     desc: Download Talos secure-boot ISO from Image Factory
     vars:
       SCHEMATIC_ID:
-        sh: curl -sX POST --data-binary @factory.yaml https://factory.talos.dev/schematics | jq -r '.id'
+        sh: ./scripts/schematic-id.sh
     cmds:
       - mkdir -p downloads
       - 'echo "Schematic ID: {{.SCHEMATIC_ID}}"'
@@ -62,7 +62,7 @@ tasks:
     internal: true
     vars:
       SCHEMATIC_ID:
-        sh: curl -sX POST --data-binary @factory.yaml https://factory.talos.dev/schematics | jq -r '.id'
+        sh: ./scripts/schematic-id.sh
     preconditions:
       - sh: '[ -f generated/secrets.yaml ]'
         msg: "generated/secrets.yaml not found. Run 'task setup' first on the initial node."
@@ -216,4 +216,6 @@ tasks:
     desc: Retrieve kubeconfig and merge into ~/.kube/config
     deps: [":_require-nodes"]
     cmds:
-      - talosctl kubeconfig --context {{.CLUSTER_NAME}}
+      # --force replaces the entry a previous build of this cluster left behind,
+      # whose CA no longer matches.
+      - talosctl kubeconfig --force --context {{.CLUSTER_NAME}}
