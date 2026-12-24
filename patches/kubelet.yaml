@@ -1,0 +1,11 @@
+# KubeletConfig cannot express extraMounts, which Longhorn and the local PVs
+# need (longhorn.yaml, local-path-provisioner.yaml), and Talos rejects a config
+# that sets both. The kubelet therefore stays in the v1alpha1 document.
+apiVersion: v1alpha1
+kind: KubeletConfig
+$patch: delete
+---
+machine:
+  kubelet:
+    defaultRuntimeSeccompProfileEnabled: true
+    disableManifestsDirectory: true

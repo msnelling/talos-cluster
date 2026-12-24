@@ -1,6 +1,8 @@
-cluster:
-  network:
-    cni:
-      name: none
-  proxy:
-    disabled: true
+# Cilium provides the CNI and replaces kube-proxy.
+apiVersion: v1alpha1
+kind: KubeFlannelCNIConfig
+$patch: delete
+---
+apiVersion: v1alpha1
+kind: KubeProxyConfig
+enabled: false

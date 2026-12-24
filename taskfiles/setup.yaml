@@ -22,7 +22,11 @@ tasks:
         msg: "control_plane_vip is required when defining multiple control plane nodes"
     cmds:
       - mkdir -p generated
-      - talosctl gen secrets -o generated/secrets.yaml --force
+      - talosctl gen secrets
+          --with-pqc
+          --talos-version {{.TALOS_CONFIG_CONTRACT}}
+          --output-file generated/secrets.yaml
+          --force
       - talosctl gen config
           --with-secrets generated/secrets.yaml
           --talos-version {{.TALOS_CONFIG_CONTRACT}}
@@ -79,6 +83,10 @@ tasks:
   _generate-shared-patches:
     internal: true
     cmds:
+      # gen config sets the image in KubeletConfig, which patches/kubelet.yaml
+      # replaces with the v1alpha1 section.
+      - yq -n '.machine.kubelet.image = "ghcr.io/siderolabs/kubelet:{{.KUBERNETES_VERSION}}"'
+          > generated/kubelet-image-patch.yaml
       - |
         yq -n '
           .apiVersion = "v1alpha1" |
@@ -104,7 +112,7 @@ tasks:
       CONTROL_PLANE_VIP:
         sh: yq '.control_plane_vip // ""' vars.yaml
       NODE_SCHEDULABLE:
-        sh: yq '.nodes[] | select(.name == "{{.NODE_NAME}}") | .schedulable // true' vars.yaml
+        sh: yq '.nodes[] | select(.name == "{{.NODE_NAME}}") | .schedulable != false' vars.yaml
       # Derived from the install disk so it needs no extra vars.yaml field, and
       # survives node rebuilds because it lives in the machine config rather
       # than as a hand-applied `kubectl label`. Consumed by smartctl-exporter,
@@ -119,36 +127,49 @@ tasks:
           esac
     cmds:
       - echo "Patching config for {{.NODE_NAME}} ({{.NODE_IP}}, {{.NODE_ROLE}}, {{.NODE_DISK_TYPE}})..."
-      - yq -n '
-          .machine.install.disk = "{{.NODE_DISK}}" |
-          .machine.nodeLabels."xmple.io/disk-type" = "{{.NODE_DISK_TYPE}}" |
-          .machine.network.interfaces[0].interface = "{{.NODE_INTERFACE}}" |
-          .machine.network.interfaces[0].dhcp = true
-        ' > generated/{{.NODE_NAME}}-common-patch.yaml
       - |
+        cat > generated/{{.NODE_NAME}}-patch.yaml <<'EOF'
+        apiVersion: v1alpha1
+        kind: UnattendedInstallConfig
+        provisioning:
+          diskSelector:
+            match: disk.dev_path == "{{.NODE_DISK}}"
+        ---
+        apiVersion: v1alpha1
+        kind: KubeNodeConfig
+        labels:
+          xmple.io/disk-type: {{.NODE_DISK_TYPE}}
+        ---
+        apiVersion: v1alpha1
+        kind: DHCPv4Config
+        name: {{.NODE_INTERFACE}}
+        EOF
         if [ "{{.NODE_ROLE}}" != "worker" ] && [ -n "{{.CONTROL_PLANE_VIP}}" ]; then
-          yq -n '
-            .machine.network.interfaces[0].interface = "{{.NODE_INTERFACE}}" |
-            .machine.network.interfaces[0].vip.ip = "{{.CONTROL_PLANE_VIP}}"
-          ' > generated/{{.NODE_NAME}}-vip-patch.yaml
+          cat >> generated/{{.NODE_NAME}}-patch.yaml <<'EOF'
+        ---
+        apiVersion: v1alpha1
+        kind: Layer2VIPConfig
+        name: {{.CONTROL_PLANE_VIP}}
+        link: {{.NODE_INTERFACE}}
+        EOF
         fi
       - |
         SOURCE="generated/controlplane.yaml"
         if [ "{{.NODE_ROLE}}" = "worker" ]; then
           SOURCE="generated/worker.yaml"
         fi
-        PATCHES="--patch @patches/cni.yaml --patch @patches/longhorn.yaml --patch @patches/local-path-provisioner.yaml --patch @patches/logging.yaml --patch @patches/dns.yaml"
+        PATCHES="--patch @patches/kubelet.yaml --patch @patches/defaults.yaml"
+        PATCHES="$PATCHES --patch @patches/longhorn.yaml --patch @patches/local-path-provisioner.yaml"
+        PATCHES="$PATCHES --patch @patches/logging.yaml --patch @patches/dns.yaml"
         if [ "{{.NODE_ROLE}}" != "worker" ]; then
-          PATCHES="--patch @patches/controlplane.yaml $PATCHES"
+          PATCHES="$PATCHES --patch @patches/controlplane.yaml --patch @patches/cni.yaml"
+          if [ "{{.NODE_SCHEDULABLE}}" != "false" ]; then
+            PATCHES="$PATCHES --patch @patches/schedulable.yaml"
+          fi
         fi
-        PATCHES="$PATCHES --patch @generated/{{.NODE_NAME}}-common-patch.yaml"
+        PATCHES="$PATCHES --patch @generated/kubelet-image-patch.yaml"
         PATCHES="$PATCHES --patch @generated/tailscale-patch.yaml"
-        if [ -f "generated/{{.NODE_NAME}}-vip-patch.yaml" ]; then
-          PATCHES="$PATCHES --patch @generated/{{.NODE_NAME}}-vip-patch.yaml"
-        fi
-        if [ "{{.NODE_SCHEDULABLE}}" = "false" ]; then
-          PATCHES="$PATCHES --patch @patches/no-schedule.yaml"
-        fi
+        PATCHES="$PATCHES --patch @generated/{{.NODE_NAME}}-patch.yaml"
         talosctl machineconfig patch "$SOURCE" $PATCHES --output generated/{{.NODE_NAME}}.yaml
       - yq -i 'with(select(.kind == "HostnameConfig"); .hostname = "{{.NODE_NAME}}" | del(.auto))' generated/{{.NODE_NAME}}.yaml
 
