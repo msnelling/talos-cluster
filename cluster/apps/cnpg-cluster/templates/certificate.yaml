@@ -7,6 +7,7 @@ spec:
   secretName: cnpg-server-tls
   privateKey:
     algorithm: ECDSA
+    size: 384
   dnsNames:
     - {{ .Values.hostname }}
   issuerRef:
